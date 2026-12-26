@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Guitar tuner</title>
+<meta name="claude:search" content="A minimal guitar tuner that listens through the microphone and shows the detected note, frequency and how many cents sharp or flat it is. A needle swings over a semicircular dial of cents markings, with the six strings of standard tuning on an inner ring. Tapping a string locks the tuner to it and plays a reference tone. White, airy, Roboto type with a red highlight, like a chromatic tuner app.">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@100;300;400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--text:light-dark(#333,#ddd);--border:light-dark(#eee,#2a2a2a);--box:light-dark(#ddd,#333);--faint:light-dark(#bbb,#666);--label:light-dark(#555,#aaa);--hi:#ff3b30;--ok:#28c840;--hand:light-dark(#222,#ddd);--handfill:light-dark(rgba(255,255,255,.95),rgba(18,18,18,.95))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;padding:20px;font-family:'Roboto',sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#container{width:100%;max-width:600px;display:flex;flex-direction:column;align-items:center;margin-top:20px}
+#history{width:100%;height:100px;display:flex;flex-direction:column;justify-content:flex-end;margin-bottom:5px;overflow:hidden;mask-image:linear-gradient(to top,black 70%,transparent 100%);-webkit-mask-image:linear-gradient(to top,black 70%,transparent 100%)}
+.msg{color:var(--faint);font-size:1.2rem;font-weight:300;text-align:center;margin:2px 0;animation:up .3s ease-out}
+@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#display{width:100%;min-height:60px;padding:10px;font:300 1.8rem/1.2 'Roboto',sans-serif;color:var(--text);border:1px solid var(--box);border-radius:15px;text-align:center;letter-spacing:1px;background:transparent;margin-bottom:20px;cursor:pointer}
+#display:focus-visible{outline:2px solid var(--hi);outline-offset:3px}
+#display small{font-size:1rem;color:var(--faint);margin-left:.5em}
+#big{font-weight:700;font-size:6rem;color:var(--hi);text-align:center;line-height:1;min-height:1.2em;user-select:none;transition:color .2s}
+#big.ok{color:var(--ok)}#big.idle{color:var(--border)}
+#big sub{font-size:.3em;font-weight:300;vertical-align:baseline;margin-left:.05em}
+</style>
+<div id="container">
+  <div id="history"></div>
+  <button id="display" type="button">Tap to start listening</button>
+</div>
+<div id="big" class="idle">E</div>
+
+<style>
+#stage{width:100%;max-width:600px;flex:1;display:flex;align-items:center;justify-content:center}
+#dial{width:100%;height:auto;display:block;user-select:none}
+.lab{font-family:'Roboto',sans-serif;font-weight:300;font-size:18px;fill:var(--label);transition:font-size .15s,fill .15s}
+.lab.num{font-size:15px}
+.lab.hi{fill:var(--hi);font-weight:700;font-size:54px}
+.lab.num.hi{font-size:34px}
+.lab.ok{fill:var(--ok)}
+@media (pointer:coarse){.lab{font-size:36px}.lab.num{font-size:26px}.lab.hi{font-size:90px}.lab.num.hi{font-size:56px}}
+.seg{fill:transparent;stroke:var(--border);stroke-width:1}
+.str{cursor:pointer}
+.str:hover .seg{fill:light-dark(rgba(0,0,0,.02),rgba(255,255,255,.03))}
+.str.lock .seg{fill:light-dark(rgba(255,59,48,.05),rgba(255,59,48,.1))}
+#hand .body{fill:var(--handfill);stroke:var(--hand);stroke-width:1.5}
+#hand line{stroke:var(--hand);stroke-width:1.5}
+#tally{margin-top:20px;font-weight:300;font-size:1.1rem;color:var(--faint);letter-spacing:2px}
+#hint{font-weight:300;font-size:.9rem;color:var(--faint);text-align:center;letter-spacing:1px;margin-top:6px;max-width:34em}
+</style>
+<div id="stage"><svg id="dial" viewBox="0 0 820 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tuning dial"></svg></div>
+<div id="tally">auto</div>
+<div id="hint">Pluck one string. Tap a string on the dial to lock it and hear its note.</div>
+
+<script>
+{
+const $=i=>document.getElementById(i), NS='http://www.w3.org/2000/svg';
+const svg=$('dial'), big=$('big'), disp=$('display'), hist=$('history'), tally=$('tally');
+const P={x:410,y:440}, A0=-160, A1=-20, SPAN=A1-A0;
+const RO=[380,320], RI=[310,250];
+const STR=[['E',2,82.41],['A',2,110],['D',3,146.83],['G',3,196],['B',3,246.94],['e',4,329.63]];
+const CENTS=[-50,-40,-30,-20,-10,0,10,20,30,40,50];
+const NOTES=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const rad=d=>d*Math.PI/180, pol=(r,d)=>({x:P.x+r*Math.cos(rad(d)),y:P.y+r*Math.sin(rad(d))});
+function arc(ro,ri,a,b){const p0=pol(ro,a),p1=pol(ro,b),p2=pol(ri,b),p3=pol(ri,a);return `M${p0.x} ${p0.y}A${ro} ${ro} 0 0 1 ${p1.x} ${p1.y}L${p2.x} ${p2.y}A${ri} ${ri} 0 0 0 ${p3.x} ${p3.y}Z`}
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e};
+
+function row(items,[ro,ri],cls){
+  const step=SPAN/items.length, lr=(ro+ri)/2;
+  return items.map((txt,i)=>{
+    const a=A0+i*step, m=a+step/2, g=el('g',{class:cls});
+    el('path',{d:arc(ro,ri,a,a+step),class:'seg'},g);
+    const t=el('text',{'text-anchor':'middle','dominant-baseline':'middle',class:'lab'+(cls==='cent'?' num':'')},g);
+    t.textContent=txt;
+    return {g,t,a,b:a+step,m,lr};
+  });
+}
+const outer=row(CENTS.map(c=>c>0?'+'+c:c<0?'−'+(-c):'0'),RO,'cent');
+const inner=row(STR.map(s=>s[0]),RI,'str');
+const SHIFT=matchMedia('(pointer:coarse)').matches?35:18;
+function place(s,hi){const p=pol(s.lr+(hi?SHIFT:0),s.m);s.t.setAttribute('x',p.x);s.t.setAttribute('y',p.y);s.t.setAttribute('transform',`rotate(${s.m+90} ${p.x} ${p.y})`)}
+[...outer,...inner].forEach(s=>place(s,false));
+
+const hand=el('g',{id:'hand'}), tip=el('line',{},hand), body=el('circle',{r:22,class:'body'},hand);
+const ORB=90, TIP=RI[1]-ORB-6;
+function needle(a){const c=pol(ORB,a),e=pol(ORB+TIP,a);body.setAttribute('cx',c.x);body.setAttribute('cy',c.y);tip.setAttribute('x1',c.x);tip.setAttribute('y1',c.y);tip.setAttribute('x2',e.x);tip.setAttribute('y2',e.y)}
+
+/* state */
+let lock=null, ctx=null, an=null, stream=null, buf=null, on=false;
+let target=0, cents=0, shown=(A0+A1)/2, lastHeard=0, recent=[], okSince=0, logged=null;
+const hot=window.claude?.hot;
+hot?.snapshot(()=>({lock}));
+
+function addMsg(t){const d=document.createElement('div');d.className='msg';d.textContent=t;hist.appendChild(d);while(hist.children.length>10)hist.firstChild.remove()}
+addMsg('standard tuning');addMsg('E  A  D  G  B  E');
+
+function setLock(i){lock=i;inner.forEach((s,k)=>s.g.classList.toggle('lock',k===i));tally.textContent=i==null?'auto':'locked · '+STR[i][0].toUpperCase()+STR[i][1]}
+inner.forEach((s,i)=>s.g.addEventListener('click',()=>{ensureCtx();if(lock===i){setLock(null);return}setLock(i);target=i;tone(STR[i][2])}));
+
+function ensureCtx(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}
+function tone(f){
+  try{const c=ensureCtx(),t=c.currentTime,o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain();
+    o.type='triangle';o.frequency.value=f;o2.type='sine';o2.frequency.value=f*2;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.3,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+2.2);
+    o.connect(g);o2.connect(g);g.connect(c.destination);o.start(t);o2.start(t);o.stop(t+2.3);o2.stop(t+2.3);
+  }catch(e){}
+}
+
+async function start(){
+  if(on){stop();return}
+  disp.textContent='Starting…';
+  try{
+    ensureCtx();
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const src=ctx.createMediaStreamSource(stream);
+    an=ctx.createAnalyser();an.fftSize=4096;buf=new Float32Array(an.fftSize);src.connect(an);
+    on=true;disp.textContent='Listening — pluck a string';big.classList.add('idle');
+  }catch(e){
+    on=false;
+    disp.textContent=e&&e.name==='NotFoundError'?'No microphone found':'Microphone not available here';
+    $('hint').textContent='Open this page in a web browser and allow the microphone. You can still tap a string to hear its note and tune by ear.';
+  }
+}
+function stop(){on=false;stream?.getTracks().forEach(t=>t.stop());stream=null;an=null;disp.textContent='Tap to start listening';big.classList.add('idle')}
+disp.addEventListener('click',start);
+
+/* YIN pitch detection */
+function yin(x,sr){
+  const W=2048, maxT=Math.min(x.length-W-1,Math.floor(sr/60)), minT=Math.floor(sr/1000);
+  let rms=0;for(let i=0;i<W;i++)rms+=x[i]*x[i];if(Math.sqrt(rms/W)<.01)return -1;
+  const d=new Float32Array(maxT+2);
+  for(let t=1;t<=maxT+1;t++){let s=0;for(let j=0;j<W;j++){const v=x[j]-x[j+t];s+=v*v}d[t]=s}
+  let run=0;d[0]=1;
+  for(let t=1;t<=maxT+1;t++){run+=d[t];d[t]=run?d[t]*t/run:1}
+  let t=minT;
+  for(;t<maxT;t++)if(d[t]<.15){while(t+1<maxT&&d[t+1]<d[t])t++;break}
+  if(t>=maxT)return -1;
+  const a=d[t-1],b=d[t],c=d[t+1],den=2*(2*b-a-c);
+  return sr/(t+(den?(c-a)/den:0));
+}
+const fmt=c=>(c>0?'+':c<0?'−':'')+Math.abs(Math.round(c))+'¢';
+
+let frame=0;
+function loop(){
+  const now=performance.now();
+  if(on&&an&&(frame++&1)===0){
+    an.getFloatTimeDomainData(buf);
+    const f=yin(buf,ctx.sampleRate);
+    if(f>60&&f<1200){
+      if(recent.length&&Math.abs(1200*Math.log2(f/recent[recent.length-1]))>100)recent=[];
+      recent.push(f);if(recent.length>5)recent.shift();
+      const fm=[...recent].sort((a,b)=>a-b)[recent.length>>1];
+      lastHeard=now;
+      target=lock??STR.reduce((bi,s,i)=>Math.abs(Math.log2(fm/s[2]))<Math.abs(Math.log2(fm/STR[bi][2]))?i:bi,0);
+      cents=1200*Math.log2(fm/STR[target][2]);
+      const midi=Math.round(69+12*Math.log2(fm/440)), nn=NOTES[(midi%12+12)%12];
+      const ok=Math.abs(cents)<5;
+      big.innerHTML='';big.append(nn);const sub=document.createElement('sub');sub.textContent=Math.floor(midi/12)-1;big.append(sub);
+      big.classList.toggle('ok',ok);big.classList.remove('idle');
+      const s=STR[target];
+      disp.innerHTML='';disp.append(fm.toFixed(1)+' Hz');
+      const sm=document.createElement('small');sm.textContent=(ok?'in tune':cents<0?fmt(cents)+' · tighten':fmt(cents)+' · loosen')+' · '+s[0].toUpperCase()+s[1];disp.append(sm);
+      if(ok){if(!okSince)okSince=now;if(now-okSince>600&&logged!==target){logged=target;addMsg(s[0].toUpperCase()+s[1]+'  ✓  '+fm.toFixed(1)+' Hz')}}
+      else{okSince=0;if(Math.abs(cents)>15&&logged===target)logged=null}
+    }else if(now-lastHeard>1500&&lastHeard){big.classList.add('idle');okSince=0;recent=[]}
+  }
+  const heard=on&&now-lastHeard<1500;
+  const goal=heard?A0+(Math.max(-50,Math.min(50,cents))+50)/100*SPAN:(A0+A1)/2;
+  shown+=(goal-shown)*.15;
+  needle(shown);
+  const okNow=heard&&Math.abs(cents)<5;
+  outer.forEach(s=>{const h=heard&&shown>=s.a&&shown<=s.b;s.t.classList.toggle('hi',h);s.t.classList.toggle('ok',h&&okNow);place(s,h)});
+  inner.forEach((s,i)=>{const h=(heard&&i===target)||(!heard&&i===lock);s.t.classList.toggle('hi',h);s.t.classList.toggle('ok',h&&okNow);place(s,h)});
+  requestAnimationFrame(loop);
+}
+const boot=d=>{if(d&&typeof d.lock==='number')setLock(d.lock);requestAnimationFrame(loop)};
+hot?.ready?hot.ready(boot):boot(hot?.data??{});
+}
+</script>
+</body>
+</html>
