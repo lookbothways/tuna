@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sender example</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono&display=swap" rel="stylesheet">
+<style>
+  :root { --red: #e3001b; --ink: #111; --mute: #767676; }
+  body { margin: 0; font: 400 15px/1.5 Roboto, system-ui, sans-serif; color: var(--ink); }
+  main { max-width: 760px; margin: 0 auto; padding: 36px 22px 80px; }
+  h1 { font-size: 44px; font-weight: 700; letter-spacing: -.03em; margin: 0; line-height: 1; }
+  h1 span { color: var(--red); }
+  p { margin: 16px 0; }
+  #st { color: var(--mute); }
+  #st.ok { color: var(--ink); } #st.ok::before { content: '● '; color: var(--red); }
+  button { font: 500 14px Roboto, sans-serif; border: 1.5px solid var(--ink); background: #fff; padding: 7px 12px; cursor: pointer; margin: 0 4px 6px 0; }
+  button:hover, button.on { background: var(--red); border-color: var(--red); color: #fff; }
+  input[type=range] { accent-color: var(--red); width: 260px; vertical-align: middle; }
+  pre { background: #f6f6f6; padding: 12px 14px; font: 12.5px/1.6 'Roboto Mono', monospace; overflow: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>sender<span>.</span></h1>
+  <p>A separate page sending to trapdoor. <span id="st">looking for trapdoor…</span></p>
+  <p><button id="open">Open trapdoor</button></p>
+  <p id="keys"></p>
+  <p><button id="chord">Chord</button> <button id="noodle">Noodle</button></p>
+  <p>Mod wheel (CC 1) <input id="mod" type="range" min="0" max="127" value="0"></p>
+  <pre>&lt;script src="../trapdoor.js"&gt;&lt;/script&gt;
+trapdoor.note('C4', 100, 300);
+trapdoor.cc(1, 64);</pre>
+</main>
+<script src="../trapdoor.js"></script>
+<script>
+  const st = document.getElementById('st');
+  async function check() {
+    const s = await trapdoor.ping();
+    st.className = s && s.ready ? 'ok' : '';
+    st.textContent = !s ? 'trapdoor isn’t open' : s.ready ? 'connected → ' + s.output : 'trapdoor is open but has no output chosen';
+  }
+  check(); setInterval(check, 2000);
+  document.getElementById('open').onclick = () => trapdoor.open();
+
+  const keys = document.getElementById('keys');
+  ['C4', 'D4', 'E4', 'G4', 'A4', 'C5'].forEach(n => {
+    const b = document.createElement('button'); b.textContent = n;
+    b.onclick = () => trapdoor.note(n, 100, 350);
+    keys.append(b);
+  });
+  document.getElementById('chord').onclick = () => trapdoor.chord(['A3', 'C4', 'E4', 'G4'], 85, 1200);
+  document.getElementById('mod').oninput = e => trapdoor.cc(1, +e.target.value);
+
+  // A tiny generator living in this page: random pentatonic notes.
+  const scale = [57, 60, 62, 64, 67, 69, 72, 74];
+  let timer = null;
+  document.getElementById('noodle').onclick = e => {
+    if (timer) { clearInterval(timer); timer = null; e.target.classList.remove('on'); return; }
+    e.target.classList.add('on');
+    timer = setInterval(() => {
+      if (Math.random() < 0.7) trapdoor.note(scale[Math.floor(Math.random() * scale.length)], 60 + Math.random() * 50, 160);
+    }, 180);
+  };
+</script>
+</body>
+</html>

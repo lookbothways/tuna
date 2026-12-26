@@ -1,0 +1,134 @@
+// Guitar → MIDI — listens to a microphone or audio input and turns single guitar notes into MIDI.
+// The pitch detection runs on the audio thread in guitar-worklet.js.
+(() => {
+  const WORKLET = new URL('guitar-worklet.js', document.currentScript.src).href;
+  const DEV_KEY = 'trapdoor:guitar:device';
+
+  trapdoor.module('Guitar → MIDI', ({ ui, midi, log }) => {
+    const css = document.createElement('style');
+    css.textContent = `
+      .gt{flex:1 1 100%;display:grid;grid-template-columns:86px 1fr;gap:6px 14px;align-items:center;margin:2px 0 4px}
+      .gt b{font:700 40px/1 Roboto,sans-serif;grid-row:span 2;letter-spacing:-.02em;color:#c8c8c8}
+      .gt b.on{color:var(--red)} .gt b.heard{color:var(--ink)}
+      .gt .lv{position:relative;height:10px;border:1.3px solid var(--ink)}
+      .gt .lv i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ink)}
+      .gt .lv s{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--red)}
+      .gt small{font:12px 'Roboto Mono',monospace;color:var(--mute)}`;
+    document.head.append(css);
+
+    const go = ui.button('Start listening', () => running ? stop() : start());
+    const dev = ui.select('Input', [['', 'default input']], '', () => { remember(); if (running) { stop(); start(); } });
+    const side = ui.select('Mic channel', [['0', '1 / left'], ['1', '2 / right']], '0', push);
+    const lowest = ui.select('Lowest note', [['70', 'D2 · drop D'], ['78', 'E2 · standard'], ['63', 'C2 · drop C']], '78', push);
+
+    const view = document.createElement('div'); view.className = 'gt';
+    view.innerHTML = '<b>—</b><div class="lv"><i></i><s></s></div><small>not listening</small>';
+    ui.el.append(view);
+    const [big, bar, info] = [view.querySelector('b'), view.querySelector('.lv i'), view.querySelector('small')];
+    const mark = view.querySelector('.lv s');
+
+    const gate = ui.slider('Gate dB', { min: -80, max: -10, value: -50 }, () => { push(); drawGate(); });
+    const trans = ui.slider('Transpose', { min: -24, max: 24, value: 0 });
+    const dyn = ui.toggle('Dynamic velocity', true);
+    const bends = ui.toggle('Pitch bend (±2)', false, () => { push(); midi.bend(0); });
+    ui.text('One note at a time: chords and strings left ringing confuse it, so mute as you go. Use headphones, or the mic will hear Soundtrap too. Set the gate just above the level bar when you’re not playing.');
+
+    let running = false, ctx = null, stream = null, node = null;
+    let sounding = null, meter = null, lastMs = null, inMs = null, raf = 0;
+    const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const nameOf = n => NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+    const LO = -80, HI = 0, pct = db => Math.max(0, Math.min(100, (db - LO) / (HI - LO) * 100));
+
+    function drawGate() { mark.style.left = pct(gate.value) + '%'; }
+    drawGate();
+    function remember() { try { localStorage.setItem(DEV_KEY, dev.value); } catch {} }
+    function push() {
+      if (node) node.port.postMessage({ minHz: +lowest.value, gateDb: gate.value, chan: +side.value, bend: bends.value, bendRange: 2 });
+    }
+
+    async function listDevices() {
+      const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+      let saved = ''; try { saved = localStorage.getItem(DEV_KEY) || ''; } catch {}
+      const sel = dev.el, keep = sel.value || saved;
+      sel.innerHTML = '';
+      sel.append(new Option('default input', ''));
+      all.filter(d => d.deviceId && d.deviceId !== 'default').forEach(d => sel.append(new Option(d.label || 'input', d.deviceId)));
+      sel.value = keep; if (sel.selectedIndex < 0) sel.value = '';
+    }
+
+    async function start() {
+      if (!navigator.mediaDevices || !window.AudioWorkletNode) { info.textContent = 'this browser can’t do it — use Chrome'; return; }
+      go.textContent = 'Starting…';
+      try {
+        const id = dev.value;
+        stream = await navigator.mediaDevices.getUserMedia({ audio: {
+          deviceId: id ? { exact: id } : undefined,
+          echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+          channelCount: { ideal: 2 }, latency: { ideal: 0 } } });
+        ctx = new AudioContext({ latencyHint: 'interactive' });
+        await ctx.audioWorklet.addModule(WORKLET);
+        node = new AudioWorkletNode(ctx, 'guitar-pitch', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+        const silent = ctx.createGain(); silent.gain.value = 0;     // keeps the graph running; nothing is heard
+        ctx.createMediaStreamSource(stream).connect(node).connect(silent).connect(ctx.destination);
+        node.port.onmessage = onMessage;
+        push();
+        await ctx.resume();
+        const s = stream.getAudioTracks()[0].getSettings();
+        inMs = s.latency ? s.latency * 1000 : null;
+        running = true; go.textContent = 'Stop listening'; go.classList.add('on');
+        listDevices().catch(() => {});
+        raf = requestAnimationFrame(draw);
+        log('listening' + (s.sampleRate ? ' at ' + s.sampleRate + ' Hz' : '') + (s.channelCount ? ', ' + s.channelCount + ' ch' : ''));
+      } catch (e) {
+        info.textContent = e.name === 'NotAllowedError' ? 'microphone blocked — allow it from the address bar' : 'couldn’t start: ' + e.message;
+        stop(true);
+      }
+    }
+
+    function stop(failed) {
+      running = false;
+      if (sounding != null) { midi.noteOff(sounding); sounding = null; }
+      if (bends.value) midi.bend(0);
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      if (ctx) ctx.close().catch(() => {});
+      stream = ctx = node = null; meter = null;
+      cancelAnimationFrame(raf);
+      go.textContent = 'Start listening'; go.classList.remove('on');
+      big.textContent = '—'; big.className = ''; bar.style.width = '0';
+      if (!failed) info.textContent = 'not listening';
+    }
+
+    function onMessage({ data: m }) {
+      if (m.t === 'on') {
+        if (sounding != null) midi.noteOff(sounding);
+        if (bends.value) midi.bend(0);
+        sounding = Math.max(0, Math.min(127, m.n + trans.value));
+        midi.noteOn(sounding, dyn.value ? m.v : 100);
+        if (m.ms != null) lastMs = m.ms;
+      } else if (m.t === 'off') {
+        if (sounding != null) midi.noteOff(sounding);
+        sounding = null;
+        if (bends.value) midi.bend(0);
+      } else if (m.t === 'bend') {
+        if (bends.value && sounding != null) midi.bend(m.st / 2);
+      } else if (m.t === 'm') meter = m;
+    }
+
+    function draw() {
+      if (!running) return;
+      raf = requestAnimationFrame(draw);
+      if (document.hidden || !meter) return;
+      bar.style.width = pct(meter.db) + '%';
+      if (sounding != null) { big.textContent = nameOf(sounding); big.className = 'on'; }
+      else if (meter.hz) { big.textContent = nameOf(Math.round(69 + 12 * Math.log2(meter.hz / 440)) + trans.value); big.className = 'heard'; }
+      else big.className = '';
+      const bits = [];
+      if (meter.hz) bits.push(meter.hz.toFixed(1) + ' Hz');
+      if (lastMs != null) bits.push('found in ' + Math.round(lastMs) + ' ms');
+      bits.push('input ' + (inMs != null ? '~' + Math.round(inMs) + ' ms' : '? ms'));
+      info.textContent = bits.join(' · ');
+    }
+
+    if (navigator.mediaDevices) listDevices().catch(() => {});
+  });
+})();

@@ -51,10 +51,14 @@ body{margin:0;padding:20px;font-family:'Roboto',sans-serif;background:var(--bg);
 #hand line{stroke:var(--hand);stroke-width:1.5}
 #tally{margin-top:20px;font-weight:300;font-size:1.1rem;color:var(--faint);letter-spacing:2px}
 #hint{font-weight:300;font-size:.9rem;color:var(--faint);text-align:center;letter-spacing:1px;margin-top:6px;max-width:34em}
+#tuta{margin:18px 0 6px;font-weight:300;font-size:1.1rem;letter-spacing:2px;color:var(--faint);text-decoration:none;padding:10px 14px;border-radius:15px}
+#tuta:hover,#tuta:focus-visible{color:var(--hi)}
+#tuta:focus-visible{outline:2px solid var(--hi);outline-offset:3px}
 </style>
 <div id="stage"><svg id="dial" viewBox="0 0 820 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tuning dial"></svg></div>
 <div id="tally">auto</div>
 <div id="hint">Pluck one string. Tap a string on the dial to lock it and hear its note.</div>
+<a id="tuta" href="tuta/">tuta</a>
 
 <script>
 {

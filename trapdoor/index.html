@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>trapdoor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%276%27 fill=%27%23e3001b%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --red: #e3001b; --ink: #111; --mute: #767676; --line: #e4e4e4; --soft: #f6f6f6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 400 15px/1.45 Roboto, system-ui, sans-serif; color: var(--ink); background: #fff; }
+  main { max-width: 1060px; margin: 0 auto; padding: 36px 22px 90px; }
+
+  header h1 { font-size: 54px; font-weight: 700; letter-spacing: -.035em; line-height: 1; margin: 0; }
+  header h1 span { color: var(--red); }
+  header p { margin: 8px 0 0; color: var(--mute); }
+
+  .bar { position: sticky; top: 0; z-index: 5; background: #fff; display: flex; flex-wrap: wrap; align-items: flex-end;
+         gap: 10px 16px; margin-top: 26px; padding: 12px 0 14px; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--line); }
+  .stat { display: flex; align-items: center; gap: 8px; font-size: 14px; padding-bottom: 8px; margin-left: auto; }
+  .led { width: 12px; height: 12px; border-radius: 50%; background: #d2d2d2; transition: background .3s; flex: none; }
+  .led.ready { background: var(--ink); }
+  .led.hit { background: var(--red); transition: none; }
+
+  button { font: 500 14px Roboto, sans-serif; border: 1.5px solid var(--ink); background: #fff; color: var(--ink);
+           padding: 7px 13px; cursor: pointer; border-radius: 0; }
+  button:hover { background: var(--ink); color: #fff; }
+  button:active { transform: translateY(1px); }
+  button.go, button.on { background: var(--red); border-color: var(--red); color: #fff; }
+  select, input[type=number] { font: 400 14px Roboto, sans-serif; color: var(--ink); background: #fff;
+           border: 1.5px solid var(--ink); border-radius: 0; padding: 6px 8px; height: 35px; }
+  select { max-width: 260px; }
+  input[type=number] { width: 76px; }
+  input[type=range] { accent-color: var(--red); width: 100%; }
+  .fld { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--mute); }
+
+  .mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px; margin: 26px 0 8px; }
+  .mod { border: 1.5px solid var(--ink); padding: 14px 16px 16px; transition: opacity .2s; }
+  .mod.off { opacity: .4; }
+  .mod h3 { margin: 0 0 14px; font-size: 17px; font-weight: 500; display: flex; justify-content: space-between; align-items: center; }
+  .mb { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+  .sl { flex: 1 1 100%; display: grid; grid-template-columns: 78px 1fr 42px; align-items: center; gap: 10px; font-size: 13px; }
+  .sl output { text-align: right; font: 500 12px 'Roboto Mono', monospace; }
+  .tx { flex: 1 1 100%; margin: 0; font-size: 13px; color: var(--mute); }
+  .err { color: var(--red); font-size: 13px; margin: 0; }
+
+  .sw { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; }
+  .sw input { appearance: none; -webkit-appearance: none; margin: 0; width: 34px; height: 19px; border: 1.5px solid var(--ink);
+              border-radius: 10px; position: relative; cursor: pointer; flex: none; }
+  .sw input::after { content: ''; position: absolute; top: 2.5px; left: 2.5px; width: 11px; height: 11px; border-radius: 50%;
+                     background: var(--ink); transition: left .15s; }
+  .sw input:checked { background: var(--red); border-color: var(--red); }
+  .sw input:checked::after { left: 17px; background: #fff; }
+
+  details.box { border-top: 1px solid var(--line); padding: 14px 0; }
+  details.box > summary { cursor: pointer; font-weight: 500; list-style: none; }
+  details.box > summary::before { content: '+'; display: inline-block; width: 18px; color: var(--red); font-weight: 700; }
+  details.box[open] > summary::before { content: '–'; }
+  details.box > summary span { color: var(--mute); font-weight: 400; }
+  .in { padding: 6px 0 0 18px; max-width: 760px; }
+  .in ol { padding-left: 20px; } .in li { margin: 6px 0; }
+  .in h4 { margin: 18px 0 6px; font-size: 14px; }
+  code { font: 13px 'Roboto Mono', monospace; background: var(--soft); padding: 1px 4px; }
+  pre { background: var(--soft); padding: 12px 14px; overflow: auto; font: 12.5px/1.6 'Roboto Mono', monospace; margin: 8px 0; }
+  pre code { background: none; padding: 0; }
+
+  .monbar { display: flex; gap: 10px; padding: 8px 0 0 18px; }
+  .log { font: 12px/1.65 'Roboto Mono', monospace; max-height: 280px; overflow: auto; margin: 10px 0 0 18px; padding: 0; list-style: none; }
+  .log li { white-space: nowrap; }
+  .log .t { color: var(--mute); } .log .s { color: var(--red); display: inline-block; min-width: 130px; padding: 0 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>trapdoor<span>.</span></h1>
+    <p>A MIDI hub for Soundtrap. Add your own things to it, or send to it from your other pages.</p>
+  </header>
+
+  <div class="bar">
+    <button id="enable" class="go">Enable MIDI</button>
+    <label class="fld">Output<select id="out" disabled><option>—</option></select></label>
+    <label class="fld">Channel<select id="ch"></select></label>
+    <label class="fld">BPM<input id="bpm" type="number" min="30" max="300" step="1" value="120"></label>
+    <button id="play">▶ Play</button>
+    <button id="panic" title="Stop every note">Panic</button>
+    <span class="stat"><i class="led" id="led"></i><span id="status">MIDI off</span></span>
+  </div>
+
+  <details class="box" id="setup">
+    <summary>Hooking it up to Soundtrap <span>(once)</span></summary>
+    <div class="in">
+      <p>Soundtrap can't load a page as an instrument, but it listens to any MIDI input your computer has. So you make a virtual MIDI cable: this page sends into one end and Soundtrap listens on the other.</p>
+      <ol>
+        <li><b>Make the cable.</b><br>
+          <b>Mac:</b> open Audio MIDI Setup → Window → Show MIDI Studio → double-click <i>IAC Driver</i> → tick <i>Device is online</i>.<br>
+          <b>Windows:</b> install <a href="https://www.tobias-erichsen.de/software/loopmidi.html">loopMIDI</a> and press <b>+</b> to add a port. (On an up-to-date Windows 11 you can instead make a loopback in Microsoft's MIDI Settings app. Those come as an A/B pair, so send on one side and listen on the other.)<br>
+          Then restart your browser so it sees the new port.</li>
+        <li><b>Here:</b> press <i>Enable MIDI</i> and choose that port as the Output.</li>
+        <li><b>In Soundtrap</b> (Chrome or Edge, another tab or window): Settings → MIDI settings → choose the same port, then select an instrument track. Press record in Soundtrap to capture what you send.</li>
+        <li>Press <i>Play</i> here. Modules that follow the clock start, and anything you send shows up in Soundtrap like a keyboard.</li>
+      </ol>
+      <p>This page keeps time from a background worker, so it keeps working when its tab isn't showing. If timing ever wobbles, give it its own window.</p>
+    </div>
+  </details>
+
+  <div class="mods" id="mods"></div>
+
+  <details class="box" id="mon">
+    <summary>Monitor <span id="count"></span></summary>
+    <div class="monbar"><button id="clear">Clear</button></div>
+    <ol class="log" id="log"></ol>
+  </details>
+
+  <details class="box">
+    <summary>Adding your own things</summary>
+    <div class="in">
+      <h4>A module on this page</h4>
+      <p>Put a file in <code>modules/</code> and add a line for it at the bottom of <code>index.html</code>:</p>
+<pre><code>&lt;script src="modules/my-thing.js"&gt;&lt;/script&gt;</code></pre>
+<pre><code>trapdoor.module('My thing', ({ ui, midi, every, on }) =&gt; {
+  const root = ui.select('Root', ['C3', 'D3', 'E3'], 'C3');
+  const vel  = ui.slider('Velocity', { min: 1, max: 127, value: 100 });
+  ui.button('Hit', () =&gt; midi.note(root.value, vel.value, 300));
+
+  // runs on the clock while Play is on: 0.25 = every 16th note
+  every(0.25, (time, step) =&gt; {
+    if (step % 4 === 0) midi.note(36, 110, 60, { at: time });
+  });
+});</code></pre>
+      <p><code>midi</code> has <code>note(n, vel, ms, opts)</code>, <code>noteOn</code>, <code>noteOff</code>, <code>chord([...])</code>, <code>cc(num, value)</code>, <code>bend(-1…1)</code>, <code>program(n)</code>, <code>raw([bytes])</code>, <code>panic()</code>. Notes can be numbers (60) or names ('C4', 'F#3'). Every call takes optional <code>{ ch, at, delay }</code>.
+      <code>ui</code> has <code>button</code>, <code>select</code>, <code>slider</code>, <code>toggle</code>, <code>text</code> and <code>el</code> (the card body, for anything custom). Controls remember their values.</p>
+
+      <h4>A separate page</h4>
+      <p>Any page on the same GitHub Pages site can send to this one while it's open in another tab:</p>
+<pre><code>&lt;script src="https://lookbothways.github.io/tuna/trapdoor/trapdoor.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  trapdoor.note('C4', 100, 300);
+  trapdoor.chord(['C4', 'E4', 'G4'], 90, 800, { delay: 500 });
+  trapdoor.cc(1, 64);
+  trapdoor.ping().then(s =&gt; console.log(s));   // null if trapdoor isn't open
+&lt;/script&gt;</code></pre>
+      <p>Pages on other sites (or on localhost) call <code>trapdoor.open()</code> from a click first, which opens this page and talks to it directly. Localhost is accepted. For other sites and local files, turn this on:</p>
+      <label class="sw"><input type="checkbox" id="anyorigin"> accept messages from other sites and local files</label>
+      <p>See <code>examples/sender.html</code>.</p>
+    </div>
+  </details>
+</main>
+
+<script src="core.js"></script>
+<!-- your things: one line per module -->
+<script src="modules/test.js"></script>
+<script src="modules/guitar.js"></script>
+<script src="modules/arp.js"></script>
+<script src="modules/euclid.js"></script>
+</body>
+</html>
