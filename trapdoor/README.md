@@ -23,6 +23,36 @@ The *Guitar → MIDI* card listens to a mic or audio input and turns single note
 - **Pitch bend** sends bends and vibrato as MIDI pitch bend. It assumes the instrument's bend range is ±2 semitones. With it on, small slides are heard as bends and don't start new notes.
 - An audio interface's guitar input works better than the built-in mic. Pick it under **Input**, and use **Mic channel** to choose its input 1 or 2.
 
+## Microtonal
+
+The *Microtonal* card reworks what the Guitar card plays, borrowing from how Angine de Poitrine build their songs. Turn on **Send to Microtonal** on the Guitar card (it works with chords too), press **Play**, and play a phrase. If the Microtonal card is switched off, the guitar goes straight out as normal.
+
+- **Live:** every note you play comes out with an octave double a quarter tone sharp ("friction"), and a neutral third if you turn that on, all sitting on the current root.
+- **Loops:** stop playing for a bar and the phrase becomes a loop. It's quantised to the meter, sized to 1, 2, 4 or 8 bars, and started at the next bar line. The meter is 7/8 as 2+2+3 by default, or 5/8, 12/8, 10/8, 17/8 or 4/4. Play again and the new phrase replaces the loop, or set **New phrase** to stack up to three loops, like the RC-600's three guitar tracks. **Loop now** grabs what you've played so far, and **Clear** empties it. **Demo riff** plays a riff in as if you had. The **Click** marks the meter's beat groups, higher on the first beat of the bar, so you can play on the grid the loops are cut to. The page plays it itself and doesn't send it to Soundtrap, so it's never recorded.
+- **Layers** come in one per cycle under **Build and drop**, in this order:
+  - **Bass:** on the beat groups. Or **four-square**, a steady half-note pulse over the odd meter that realigns every 4 bars of 7/8, like the drums in "Fabienk".
+  - **Cubist approaches:** quarter-tone runs into the notes on strong beats.
+  - **Octave ¼ friction.**
+  - **Neutral thirds:** 350 cents. Off by default.
+  - **Polymeter echo:** the phrase one eighth short per bar, so it drifts and realigns.
+
+  Once all are in, it holds them for a cycle, drops to the bass, and builds again. **All on** skips the build.
+- **Root drift** moves everything, live notes included, by quarter tones each cycle. The choices are wobble (0, +¼, 0, −¼), climb (up to a whole tone and back) or still.
+- **Quarter tones** go out as pitch bend, sent one of three ways:
+  - **One synth:** what Soundtrap's single track gets. Everything shares one bend, so when layers clash the melody's quarter tone wins and the rest round to the nearest note.
+  - **Two channels:** the hub channel plays normal notes and the next channel is tuned a quarter tone up. This suits two instruments listening on separate channels.
+  - **MPE:** every note gets its own channel (2–16).
+- **Test ¼** plays C, C a quarter tone up, then C#. If the middle note sounds like one of the others, the synth is ignoring pitch bend. You'll still get the loops and layers, just in normal tuning.
+
+What it borrows, and where from:
+- 24 equal steps per octave (quarter tones). The harmony is mostly ordinary but can be rooted on a microtonal note. Quarter tones show up mainly in stepwise riff motion. (MusicRadar, MuseScore, Mixdown)
+- Khn calls his quarter-tone use "cubist", because a chromatic approach can be twice as long as usual. (MusicRadar)
+- Doubled notes an octave apart give "a lot of chromaticism and friction". Loop lengths are multiples of the first loop, and polyrhythms need a phrase long enough to drift apart and realign. (Guitar World interview)
+- On the RC-600, the bass goes down first, then guitar parts are layered, then the loops are cleared for a new idea. Once a loop runs, layers are only added or muted. (MuseScore, MusicRadar)
+- "Fabienk" is in 7/8 (2+2+3). Its drums play 3×4/4 + 2/4 = 14 beats = 4 bars of 7/8, and its build doubles a riff in thirds. The other meters: "Mata Zyklek" 10/4 or 5/8, "Sherpa" 17/4, "Sarniezz" 12/8. (MusicRadar, Guitar Pro)
+
+Sources: [MusicRadar: the microtonal theory](https://www.musicradar.com/guitars/they-describe-themselves-as-a-mantra-rock-dada-pythago-cubist-orchestra-and-the-band-name-translates-to-angina-of-the-chest-the-microtonal-music-theory-behind-viral-math-rockers-angine-de-poitrine) · [MusicRadar: "Fabienk" dissected](https://musicradar.com/artists/in-actual-fact-its-pure-maths-just-what-are-angine-de-poitrine-actually-doing-musically-we-dissect-their-biggest-track) · [MuseScore: theory and looping](https://musescore.com/news/daily-score/angine-de-poitrine-music-theory-microtonality-looping-explained/) · [Guitar World interview](https://www.guitarworld.com/artists/guitarists/angine-de-poitrine-2026-interview) · [Mixdown gear rundown](https://mixdownmag.com.au/features/gear-rundown-angine-de-poitrine/) · [Guitar Pro extracts](https://www.guitar-pro.com/blog/p/59190-play-5-angine-de-poitrine-guitar-extracts-and-discover-their-gear-free-guitar-pro-files-included) · [Wikipedia](https://en.wikipedia.org/wiki/Angine_de_Poitrine)
+
 ## Adding a module
 
 Make `modules/my-thing.js` and add `<script src="modules/my-thing.js"></script>` at the bottom of `index.html`.
@@ -41,7 +71,7 @@ trapdoor.module('My thing', ({ ui, midi, every, on, log }) => {
 - opts: `{ ch: 1-16, at: performance.now() time, delay: ms }`
 - `ui`: `button(label, fn)`, `select(label, options, default, fn)`, `slider(label, {min,max,step,value}, fn)`, `toggle(label, default, fn)`, `text(str)`, `el` (the card body). Values are remembered between visits.
 - `every(beats, fn)` runs `fn(time, step)` on the shared clock (`1` = a beat, `0.25` = a 16th). Schedule notes with `{ at: time }` for tight timing.
-- `on('start' | 'stop', fn)`
+- `on('start' | 'stop', fn)`. `on(name, fn)` and `emit(name, data)` also pass messages between modules: the Guitar card emits `'guitar'` messages that the Microtonal card takes. `beatAt(time)` and `timeAt(beat)` convert between `performance.now()` and song position.
 - Each card has an on/off switch that mutes it.
 
 ## Sending from another page

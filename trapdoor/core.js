@@ -268,7 +268,17 @@
       ui: makeUI(body, name),
       midi: makeMidi(name, on),
       every: (beats, fn) => every(beats, fn, on),
-      on: (ev, fn) => { if (listeners[ev]) listeners[ev].add(fn); },
+      // 'start' and 'stop' come from the transport; any other name is a message between modules
+      on: (ev, fn) => { (listeners[ev] || (listeners[ev] = new Set())).add(fn); },
+      // returns how many listeners took the message (a listener takes it by returning true)
+      emit: (ev, data) => {
+        let n = 0;
+        for (const f of listeners[ev] || []) { try { if (f(data)) n++; } catch (e) { logLine(name, 'error: ' + e.message); } }
+        return n;
+      },
+      beatAt: t => beatAt(t == null ? performance.now() : t),   // song position in beats (quarter notes) since Play
+      timeAt: b => timeAt(b),
+      start: () => start(), stop: () => stop(),
       log: text => logLine(name, String(text)),
       get playing() { return state.playing; },
       get enabled() { return power.checked; },

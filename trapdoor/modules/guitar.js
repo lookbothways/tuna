@@ -4,7 +4,7 @@
   const WORKLET = new URL('guitar-worklet.js', document.currentScript.src).href;
   const DEV_KEY = 'trapdoor:guitar:device';
 
-  trapdoor.module('Guitar → MIDI', ({ ui, midi, log }) => {
+  trapdoor.module('Guitar → MIDI', ({ ui, midi, log, emit }) => {
     const css = document.createElement('style');
     css.textContent = `
       .gt{flex:1 1 100%;display:grid;grid-template-columns:minmax(86px,auto) 1fr;gap:6px 14px;align-items:center;margin:2px 0 4px}
@@ -32,14 +32,16 @@
     const quiet = ui.slider('Squelch (dB)', { min: 6, max: 40, value: 20 }, push);
     const trans = ui.slider('Transpose', { min: -24, max: 24, value: 0 });
     const chords = ui.toggle('Detect chords', false, () => { releaseAll(); push(); });
+    const micro = ui.toggle('Send to Microtonal', false, () => releaseAll());
     const dyn = ui.toggle('Dynamic velocity', true);
     const bends = ui.toggle('Pitch bend (±2)', false, () => { push(); midi.bend(0); });
     ui.text('Squelch: a note ends once it has been quieter than its pluck by “Squelch dB” for “Squelch s” seconds. Its fade after that is the Soundtrap instrument’s release.');
     ui.text('Detect chords: about 85 ms after a strum it names the chord (major, minor, 7ths, sus, power chords) and plays it as bass plus chord. It’s a best guess and doesn’t copy your exact voicing.');
+    ui.text('Send to Microtonal: notes and chords go through the Microtonal card, which adds quarter tones and loops, instead of straight to Soundtrap.');
     ui.text('Single notes: one at a time, because strings left ringing confuse it, so mute as you go. Use headphones, or the mic will hear Soundtrap too. Set the gate just above the level bar when you’re not playing.');
 
     let running = false, ctx = null, stream = null, node = null;
-    let sounding = null, chordNotes = [], chordName = null, meter = null, lastMs = null, inMs = null, raf = 0;
+    let cur = null, chordName = null, meter = null, gid = 0, lastMs = null, inMs = null, raf = 0;
     const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
     const nameOf = n => NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
     const LO = -80, HI = 0, pct = db => Math.max(0, Math.min(100, (db - LO) / (HI - LO) * 100));
@@ -91,10 +93,23 @@
       }
     }
 
-    function releaseAll() {
-      if (sounding != null) { midi.noteOff(sounding); sounding = null; }
-      chordNotes.forEach(n => midi.noteOff(n)); chordNotes = []; chordName = null;
+    // What's sounding: { notes, id }. id is set when the notes went to the Microtonal card.
+    const clampN = n => Math.max(0, Math.min(127, n + trans.value));
+    function begin(notes, v, ms, chord) {
+      if (micro.value) {
+        const id = ++gid;
+        if (emit('guitar', { t: 'on', id, notes, v, chord, at: performance.now() - (ms || 0) })) { cur = { notes, id }; return; }
+      }
+      notes.forEach(n => midi.noteOn(n, v));
+      cur = { notes, id: null };
     }
+    function end() {
+      if (!cur) return;
+      if (cur.id) emit('guitar', { t: 'off', id: cur.id, notes: cur.notes });
+      else cur.notes.forEach(n => midi.noteOff(n));
+      cur = null;
+    }
+    function releaseAll() { end(); chordName = null; }
 
     function stop(failed) {
       running = false;
@@ -111,33 +126,29 @@
 
     function onMessage({ data: m }) {
       if (m.t === 'chord') {
-        const next = m.notes.map(n => Math.max(0, Math.min(127, n + trans.value)));
+        const next = m.notes.map(clampN);
         const v = dyn.value ? m.v : 100;
-        if (sounding != null) { midi.noteOff(sounding); sounding = null; }
-        if (m.fix) {                                   // a corrected guess: change only the notes that differ
-          chordNotes.filter(n => !next.includes(n)).forEach(n => midi.noteOff(n));
-          next.filter(n => !chordNotes.includes(n)).forEach(n => midi.noteOn(n, v));
-        } else {
-          chordNotes.forEach(n => midi.noteOff(n));
-          next.forEach(n => midi.noteOn(n, v));
-        }
-        chordNotes = next; chordName = m.name;
+        if (m.fix && cur && !cur.id) {                 // a corrected guess: change only the notes that differ
+          cur.notes.filter(n => !next.includes(n)).forEach(n => midi.noteOff(n));
+          next.filter(n => !cur.notes.includes(n)).forEach(n => midi.noteOn(n, v));
+          cur.notes = next;
+        } else { end(); begin(next, v, m.fix ? 0 : m.ms, m.name); }
+        chordName = m.name;
         if (m.ms != null) lastMs = m.ms;
         return;
       }
-      if (m.t === 'chordoff') { chordNotes.forEach(n => midi.noteOff(n)); chordNotes = []; chordName = null; return; }
+      if (m.t === 'chordoff') { end(); chordName = null; return; }
       if (m.t === 'on') {
-        if (sounding != null) midi.noteOff(sounding);
-        if (bends.value) midi.bend(0);
-        sounding = Math.max(0, Math.min(127, m.n + trans.value));
-        midi.noteOn(sounding, dyn.value ? m.v : 100);
+        end();
+        const direct = !micro.value;
+        if (bends.value && direct) midi.bend(0);
+        begin([clampN(m.n)], dyn.value ? m.v : 100, m.ms, null);
         if (m.ms != null) lastMs = m.ms;
       } else if (m.t === 'off') {
-        if (sounding != null) midi.noteOff(sounding);
-        sounding = null;
-        if (bends.value) midi.bend(0);
+        end();
+        if (bends.value && !micro.value) midi.bend(0);
       } else if (m.t === 'bend') {
-        if (bends.value && sounding != null) midi.bend(m.st / 2);
+        if (bends.value && cur && !cur.id) midi.bend(m.st / 2);
       } else if (m.t === 'm') meter = m;
     }
 
@@ -148,7 +159,7 @@
       bar.style.width = pct(meter.db) + '%';
       if (chordName) { big.textContent = chordName; big.className = 'on'; }
       else if (chords.value) { big.textContent = '—'; big.className = ''; }
-      else if (sounding != null) { big.textContent = nameOf(sounding); big.className = 'on'; }
+      else if (cur) { big.textContent = nameOf(cur.notes[0]); big.className = 'on'; }
       else if (meter.hz) { big.textContent = nameOf(Math.round(69 + 12 * Math.log2(meter.hz / 440)) + trans.value); big.className = 'heard'; }
       else big.className = '';
       const bits = [];
