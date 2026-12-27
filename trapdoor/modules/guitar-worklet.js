@@ -32,7 +32,8 @@ class GuitarPitch extends AudioWorkletProcessor {
     this.open = false; this.onsetAt = -1e9; this.peak = -120; this.pending = false;
     this.cur = -1; this.curProv = false; this.lastN = -1; this.stable = 0;
     this.lastBend = 0; this.bendHop = 0; this.hops = 0;
-    this.set({ minHz: 78, gateDb: -50, chan: 0, bend: false, bendRange: 2 });
+    this.notePeak = -120; this.quietSince = -1;
+    this.set({ minHz: 78, gateDb: -50, chan: 0, bend: false, bendRange: 2, holdMs: 1000, quietDb: 20 });
     this.port.onmessage = e => this.set(e.data);
   }
 
@@ -49,6 +50,8 @@ class GuitarPitch extends AudioWorkletProcessor {
     if (o.bend != null) this.bendOn = o.bend;
     if (o.bendRange) this.bendRange = o.bendRange;
     if (o.rise) this.rise = o.rise;
+    if (o.holdMs != null) this.hold = o.holdMs / 1000 * this.fs;   // how long it must stay quiet before the note ends
+    if (o.quietDb != null) this.quietDb = o.quietDb;                 // "quiet" = this many dB below the pluck
   }
 
   push(v) {
@@ -119,7 +122,8 @@ class GuitarPitch extends AudioWorkletProcessor {
       this.stable = note === this.lastN ? this.stable + 1 : 1;
       this.lastN = note;
       if (this.stable >= 2) {
-        if (this.cur < 0 || this.pending) this.noteOn(note, prov, since);
+        if (this.pending) this.noteOn(note, prov, since);            // new notes only start on a pluck
+        else if (this.cur < 0) { /* ringing or room sound after a note ended: ignore */ }
         else if (note !== this.cur) {
           const dev = f - this.cur;
           if (this.bendOn && !this.curProv && Math.abs(dev) <= this.bendRange + 0.4) this.bend(dev);
@@ -133,6 +137,13 @@ class GuitarPitch extends AudioWorkletProcessor {
 
     if (this.pending && since > this.fs * 0.1) this.pending = false;
     if (this.cur >= 0 && !this.open) this.noteOff();
+    if (this.cur >= 0) {                                        // end the note after a stretch of relative quiet
+      if (db > this.notePeak) this.notePeak = db;
+      if (db < this.notePeak - this.quietDb) {
+        if (this.quietSince < 0) this.quietSince = now;
+        else if (now - this.quietSince >= this.hold) this.noteOff();
+      } else this.quietSince = -1;
+    }
 
     if (this.hops % 10 === 0) this.port.postMessage({ t: 'm', db, hz: r ? r.hz : 0, ap: r ? r.ap : 1, on: this.cur });
   }
@@ -141,11 +152,12 @@ class GuitarPitch extends AudioWorkletProcessor {
     if (this.cur >= 0) this.port.postMessage({ t: 'off', n: this.cur });
     const v = Math.round(Math.max(1, Math.min(127, 24 + (this.peak - this.gate) * 103 / 42)));
     this.cur = n; this.curProv = prov; this.pending = false; this.lastBend = 0;
+    this.notePeak = since >= 0 ? this.peak : this.notePeak; this.quietSince = -1;
     this.port.postMessage({ t: 'on', n, v, ms: since >= 0 ? since / this.fs * 1000 : null, prov });
   }
   noteOff() {
     this.port.postMessage({ t: 'off', n: this.cur });
-    this.cur = -1; this.curProv = false; this.pending = false; this.lastBend = 0;
+    this.cur = -1; this.curProv = false; this.pending = false; this.lastBend = 0; this.quietSince = -1;
   }
   bend(dev) {
     if (Math.abs(dev - this.lastBend) < 0.03 || this.hops - this.bendHop < 2) return;

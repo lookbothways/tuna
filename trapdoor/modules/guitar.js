@@ -28,9 +28,12 @@
     const mark = view.querySelector('.lv s');
 
     const gate = ui.slider('Gate dB', { min: -80, max: -10, value: -50 }, () => { push(); drawGate(); });
+    const hold = ui.slider('Let go (s)', { min: 0.2, max: 3, step: 0.1, value: 1 }, push);
+    const quiet = ui.slider('Quiet (dB)', { min: 6, max: 40, value: 20 }, push);
     const trans = ui.slider('Transpose', { min: -24, max: 24, value: 0 });
     const dyn = ui.toggle('Dynamic velocity', true);
     const bends = ui.toggle('Pitch bend (±2)', false, () => { push(); midi.bend(0); });
+    ui.text('A note ends once it has been quieter than the pluck by “Quiet” dB for “Let go” seconds. Its fade after that is the Soundtrap instrument’s release.');
     ui.text('One note at a time: chords and strings left ringing confuse it, so mute as you go. Use headphones, or the mic will hear Soundtrap too. Set the gate just above the level bar when you’re not playing.');
 
     let running = false, ctx = null, stream = null, node = null;
@@ -43,7 +46,8 @@
     drawGate();
     function remember() { try { localStorage.setItem(DEV_KEY, dev.value); } catch {} }
     function push() {
-      if (node) node.port.postMessage({ minHz: +lowest.value, gateDb: gate.value, chan: +side.value, bend: bends.value, bendRange: 2 });
+      if (node) node.port.postMessage({ minHz: +lowest.value, gateDb: gate.value, chan: +side.value, bend: bends.value, bendRange: 2,
+        holdMs: hold.value * 1000, quietDb: quiet.value });
     }
 
     async function listDevices() {

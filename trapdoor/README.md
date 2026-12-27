@@ -16,6 +16,7 @@ A MIDI hub page for Soundtrap. It sends MIDI out through a virtual MIDI port, an
 The *Guitar → MIDI* card listens to a mic or audio input and turns single notes into MIDI. Press **Start listening**, pick the input, and set **Gate** just above the level bar when you're not playing.
 
 - Detection runs on the audio thread (`modules/guitar-worklet.js`). From pluck to MIDI it measured about 7–12 ms on the top strings, 15–23 ms on the middle strings and about 30 ms on low E, plus your audio input's latency (shown on the card). Low notes take longer because there's more time between their cycles.
+- A note ends when it has been quieter than its pluck by **Quiet** dB for **Let go** seconds (default 20 dB, 1 s), or straight away if the sound drops below the gate. That way room noise, or Soundtrap heard through the speakers, can't hold it on. The fade after that is the Soundtrap instrument's own release. A new note needs a fresh pluck.
 - One note at a time. Chords and strings left ringing over each other confuse it, so mute as you go.
 - Use headphones, or the mic will also hear Soundtrap playing back.
 - **Pitch bend** sends bends and vibrato as MIDI pitch bend. It assumes the instrument's bend range is ±2 semitones. With it on, small slides are heard as bends and don't start new notes.
