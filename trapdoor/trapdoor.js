@@ -1,6 +1,6 @@
 /* trapdoor.js — send MIDI to an open trapdoor page from any of your pages.
  *
- *   <script src="https://lookbothways.github.io/tuna/trapdoor/trapdoor.js"></script>
+ *   <script src="https://lookbothways.github.io/trapdoor/trapdoor.js"></script>
  *   trapdoor.note('C4', 100, 300)                     // note, velocity, length in ms
  *   trapdoor.chord(['C4','E4','G4'], 90, 800, { delay: 250, ch: 2 })
  *   trapdoor.cc(1, 64)  trapdoor.bend(-0.5)  trapdoor.program(5)  trapdoor.panic()
@@ -13,7 +13,7 @@
 (function (g) {
   'use strict';
   var me = document.currentScript && document.currentScript.src;
-  var BRIDGE = me ? new URL('./', me).href : 'https://lookbothways.github.io/tuna/trapdoor/';
+  var BRIDGE = me ? new URL('./', me).href : 'https://lookbothways.github.io/trapdoor/';
   var ORIGIN = new URL(BRIDGE).origin;
   var bc = location.origin === ORIGIN && 'BroadcastChannel' in g ? new BroadcastChannel('trapdoor') : null;
   var win = null, waiting = [];
