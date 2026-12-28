@@ -77,7 +77,7 @@
 <main>
   <header>
     <h1>trapdoor<span>.</span></h1>
-    <p>A MIDI hub for Soundtrap. Add your own things to it, or send to it from your other pages.</p>
+    <p>A MIDI hub for Soundtrap. Add your own things to it, or send to it from your other pages. With no MIDI output it plays its own sounds.</p>
   </header>
 
   <div class="bar">
@@ -136,7 +136,7 @@
 
       <h4>A separate page</h4>
       <p>Any page on the same GitHub Pages site can send to this one while it's open in another tab:</p>
-<pre><code>&lt;script src="https://lookbothways.github.io/trapdoor/trapdoor.js"&gt;&lt;/script&gt;
+<pre><code>&lt;script src="https://lookbothways.github.io/tuna/trapdoor/trapdoor.js"&gt;&lt;/script&gt;
 &lt;script&gt;
   trapdoor.note('C4', 100, 300);
   trapdoor.chord(['C4', 'E4', 'G4'], 90, 800, { delay: 500 });
@@ -151,9 +151,11 @@
 </main>
 
 <script src="core.js"></script>
+<script src="sound.js"></script>
 <!-- your things: one line per module -->
 <script src="modules/test.js"></script>
 <script src="modules/guitar.js"></script>
+<script src="modules/microtonal.js"></script>
 <script src="modules/arp.js"></script>
 <script src="modules/euclid.js"></script>
 </body>

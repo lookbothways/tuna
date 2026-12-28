@@ -22,6 +22,8 @@
   // ---------- state ----------
   const state = { ch: clamp(+store.get('ch', 1) || 1, 1, 16), bpm: clamp(+store.get('bpm', 120) || 120, 30, 300), playing: false };
   let access = null, out = null, primary = !navigator.locks;
+  let local = null;         // built-in sound (sound.js): plays what's sent when no MIDI output is chosen
+  const tellLocal = f => { if (local) try { f(local); } catch (e) { console.warn('trapdoor sound:', e); } };
   const held = new Map();   // "ch:note" -> count, so Panic and Stop can clean up
 
   // ---------- sending ----------
@@ -30,6 +32,7 @@
       try { at && at > performance.now() ? out.send(bytes, at) : out.send(bytes); }
       catch (e) { logLine('error', e.message || String(e)); return; }
     }
+    tellLocal(l => l.send(bytes, at, !!out, src));
     monitor(bytes, src, at);
   }
   function track(c, n, on) {
@@ -37,6 +40,7 @@
     v > 0 ? held.set(k, v) : held.delete(k);
   }
   function allOff(port) {
+    tellLocal(l => l.allOff());
     if (!port) { held.clear(); return; }
     try {
       for (const k of held.keys()) { const [c, n] = k.split(':').map(Number); port.send([0x80 | c, n, 0]); }
@@ -45,6 +49,7 @@
     held.clear();
   }
   function panic(src = 'panic') {
+    tellLocal(l => l.panic());
     if (out) {
       try { out.clear && out.clear(); } catch {}
       allOff(out);
@@ -111,6 +116,7 @@
     setOut(pick, false);
   }
   function setOut(o, save = true) {
+    if (out !== o) tellLocal(l => l.allOff());
     if (out && out !== o) allOff(out);
     out = o;
     outSel.value = o ? o.id : '';
@@ -120,9 +126,11 @@
   outSel.onchange = () => setOut(access && outSel.value ? access.outputs.get(outSel.value) : null);
 
   function renderStatus() {
-    $('status').textContent = (!access ? 'MIDI off' : !out ? 'choose an output' : '→ ' + out.name)
+    let here = null;          // 'this device' while the built-in sound is playing
+    tellLocal(l => { here = l.label(out ? out.name : null); });
+    $('status').textContent = (out ? '→ ' + out.name + (here ? ' + ' + here : '') : here ? '♪ playing on ' + here : !access ? 'MIDI off' : 'choose an output')
       + (primary ? '' : ' · another trapdoor tab is taking messages from other pages');
-    $('led').classList.toggle('ready', !!out);
+    $('led').classList.toggle('ready', !!(out || here));
   }
 
   async function enable(auto) {
@@ -268,7 +276,17 @@
       ui: makeUI(body, name),
       midi: makeMidi(name, on),
       every: (beats, fn) => every(beats, fn, on),
-      on: (ev, fn) => { if (listeners[ev]) listeners[ev].add(fn); },
+      // 'start' and 'stop' come from the transport; any other name is a message between modules
+      on: (ev, fn) => { (listeners[ev] || (listeners[ev] = new Set())).add(fn); },
+      // returns how many listeners took the message (a listener takes it by returning true)
+      emit: (ev, data) => {
+        let n = 0;
+        for (const f of listeners[ev] || []) { try { if (f(data)) n++; } catch (e) { logLine(name, 'error: ' + e.message); } }
+        return n;
+      },
+      beatAt: t => beatAt(t == null ? performance.now() : t),   // song position in beats (quarter notes) since Play
+      timeAt: b => timeAt(b),
+      start: () => start(), stop: () => stop(),
       log: text => logLine(name, String(text)),
       get playing() { return state.playing; },
       get enabled() { return power.checked; },
@@ -305,7 +323,9 @@
     count++;
     led.classList.add('hit'); clearTimeout(ledT); ledT = setTimeout(() => led.classList.remove('hit'), 70);
     const later = at ? Math.round(at - performance.now()) : 0;
-    push(src, describe(bytes) + (later > 5 ? '   +' + later + ' ms' : '') + (out ? '' : '   (no output chosen)'));
+    let here = false;
+    if (!out) tellLocal(l => { here = !!l.label(null); });
+    push(src, describe(bytes) + (later > 5 ? '   +' + later + ' ms' : '') + (out ? '' : here ? '   (played here)' : '   (no output chosen)'));
   }
   function logLine(src, text) { push(src, text); if (src === 'error') console.warn('trapdoor:', text); }
   function flush() {
@@ -370,7 +390,13 @@
   });
 
   // ---------- go ----------
-  $('setup').open = !store.get('out', null);
+  $('setup').open = !store.get('out', null) && !matchMedia('(pointer: coarse)').matches;   // a desktop job, so shut on phones
   renderStatus(); renderPlay();
-  window.trapdoor = { module, midi: makeMidi('console'), every, start, stop, setBpm, toNote, noteName, get state() { return { ...state }; } };
+  window.trapdoor = {
+    module, midi: makeMidi('console'), every, start, stop, setBpm, toNote, noteName,
+    get state() { return { ...state, output: out ? out.name : null }; },
+    // a built-in sound engine plugs in here: { send(bytes, at, hasOut, src), allOff(), panic(), label(outputName) }.
+    // local(engine) sets it, local() just redraws the status line.
+    local(engine) { if (engine !== undefined) local = engine; renderStatus(); },
+  };
 })();
