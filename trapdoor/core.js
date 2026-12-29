@@ -25,6 +25,9 @@
   let local = null;         // built-in sound (sound.js): plays what's sent when no MIDI output is chosen
   const tellLocal = f => { if (local) try { f(local); } catch (e) { console.warn('trapdoor sound:', e); } };
   const held = new Map();   // "ch:note" -> count, so Panic and Stop can clean up
+  // taps (the recorder) hear every message sent, plus 'off' (all notes cut), 'start', 'stop' and 'bpm'
+  const taps = new Set();
+  const tellTaps = (...a) => { for (const f of taps) try { f(...a); } catch (e) { console.warn('trapdoor tap:', e); } };
 
   // ---------- sending ----------
   function rawSend(bytes, at, src) {
@@ -33,6 +36,7 @@
       catch (e) { logLine('error', e.message || String(e)); return; }
     }
     tellLocal(l => l.send(bytes, at, !!out, src));
+    tellTaps('msg', bytes, at, src);
     monitor(bytes, src, at);
   }
   function track(c, n, on) {
@@ -40,6 +44,7 @@
     v > 0 ? held.set(k, v) : held.delete(k);
   }
   function allOff(port) {
+    tellTaps('off');
     tellLocal(l => l.allOff());
     if (!port) { held.clear(); return; }
     try {
@@ -49,6 +54,7 @@
     held.clear();
   }
   function panic(src = 'panic') {
+    tellTaps('off');
     tellLocal(l => l.panic());
     if (out) {
       try { out.clear && out.clear(); } catch {}
@@ -187,17 +193,20 @@
     v = clamp(Math.round(+v || state.bpm), 30, 300);
     if (state.playing) { const now = performance.now(); beat0 = beatAt(now); t0 = now; }
     state.bpm = v; store.set('bpm', v);
+    tellTaps('bpm', v);
   }
   const safe = f => { try { f(); } catch (e) { logLine('error', e.message); } };
   function start() {
     if (state.playing) return;
     state.playing = true; t0 = performance.now() + 60; beat0 = 0;
     for (const s of subs) { s.n = 0; s.next = 0; }
+    tellTaps('start');
     listeners.start.forEach(safe); tick(); renderPlay();
   }
   function stop() {
     if (!state.playing) return;
     state.playing = false;
+    tellTaps('stop');
     listeners.stop.forEach(safe); allOff(out); renderPlay();
   }
   function renderPlay() { const b = $('play'); b.textContent = state.playing ? '■ Stop' : '▶ Play'; b.classList.toggle('on', state.playing); }
@@ -394,6 +403,9 @@
   renderStatus(); renderPlay();
   window.trapdoor = {
     module, midi: makeMidi('console'), every, start, stop, setBpm, toNote, noteName,
+    beatAt: t => beatAt(t == null ? performance.now() : t), timeAt: b => timeAt(b),
+    // tap(fn) hears fn('msg', bytes, at, src), fn('off'), fn('start'), fn('stop'), fn('bpm', value); returns an unsubscribe
+    tap(fn) { taps.add(fn); return () => taps.delete(fn); },
     get state() { return { ...state, output: out ? out.name : null }; },
     // a built-in sound engine plugs in here: { send(bytes, at, hasOut, src), allOff(), panic(), label(outputName) }.
     // local(engine) sets it, local() just redraws the status line.

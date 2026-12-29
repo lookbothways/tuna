@@ -63,6 +63,15 @@ What it borrows, and where from:
 
 Sources: [MusicRadar: the microtonal theory](https://www.musicradar.com/guitars/they-describe-themselves-as-a-mantra-rock-dada-pythago-cubist-orchestra-and-the-band-name-translates-to-angina-of-the-chest-the-microtonal-music-theory-behind-viral-math-rockers-angine-de-poitrine) · [MusicRadar: "Fabienk" dissected](https://musicradar.com/artists/in-actual-fact-its-pure-maths-just-what-are-angine-de-poitrine-actually-doing-musically-we-dissect-their-biggest-track) · [MuseScore: theory and looping](https://musescore.com/news/daily-score/angine-de-poitrine-music-theory-microtonality-looping-explained/) · [Guitar World interview](https://www.guitarworld.com/artists/guitarists/angine-de-poitrine-2026-interview) · [Mixdown gear rundown](https://mixdownmag.com.au/features/gear-rundown-angine-de-poitrine/) · [Guitar Pro extracts](https://www.guitar-pro.com/blog/p/59190-play-5-angine-de-poitrine-guitar-extracts-and-discover-their-gear-free-guitar-pro-files-included) · [Wikipedia](https://en.wikipedia.org/wiki/Angine_de_Poitrine)
 
+## Recording
+
+**● Rec** (or the R key) records everything the page sends or plays, from its cards and from other pages, and **Save .mid** saves the last take as a Standard MIDI File (`recorder.js`). It doesn't need a MIDI output, so you can record on a phone with the built-in sound and import the take into Soundtrap later (File → Import file, or a track's ⋯ menu → Import MIDI file).
+
+- Each card gets its own track, named after the card (and one per channel if a card uses several). The file is type 1 at 480 ticks per beat, in 4/4, with the page's BPM and any BPM changes made while recording.
+- Set the BPM to the Soundtrap project's tempo first. If Play is on, the take starts on the bar line before the first note, so clocked cards land on the grid. Otherwise it starts on the first note.
+- Stop, Panic or changing the output cut held notes in the take, the same as they do on the output. Notes still held when you stop recording end there.
+- Takes are kept in the browser (IndexedDB) and listed under **Recordings**, with Save, Share (where the phone can share files) and Delete. A take in progress is also kept whenever the page is hidden and every 30 s, so a phone dropping the tab doesn't lose it.
+
 ## Adding a module
 
 Make `modules/my-thing.js` and add `<script src="modules/my-thing.js"></script>` at the bottom of `index.html`.

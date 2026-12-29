@@ -30,6 +30,8 @@
   button:hover { background: var(--ink); color: #fff; }
   button:active { transform: translateY(1px); }
   button.go, button.on { background: var(--red); border-color: var(--red); color: #fff; }
+  button:disabled, button:disabled:hover { opacity: .35; cursor: default; background: #fff; color: var(--ink); transform: none; }
+  #rec { min-width: 76px; font-variant-numeric: tabular-nums; }
   select, input[type=number] { font: 400 14px Roboto, sans-serif; color: var(--ink); background: #fff;
            border: 1.5px solid var(--ink); border-radius: 0; padding: 6px 8px; height: 35px; }
   select { max-width: 260px; }
@@ -70,6 +72,13 @@
   .monbar { display: flex; gap: 10px; padding: 8px 0 0 18px; }
   .log { font: 12px/1.65 'Roboto Mono', monospace; max-height: 280px; overflow: auto; margin: 10px 0 0 18px; padding: 0; list-style: none; }
   .log li { white-space: nowrap; }
+  .takes { list-style: none; margin: 10px 0 0 18px; padding: 0; max-width: 900px; }
+  .takes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .takes .t { font: 500 12px 'Roboto Mono', monospace; min-width: 150px; }
+  .takes .w { color: var(--mute); flex: 1 1 260px; }
+  .takes .b { display: flex; gap: 8px; }
+  .takes .b button { padding: 4px 10px; font-size: 13px; }
+  .takes li.none { color: var(--mute); border: 0; }
   .log .t { color: var(--mute); } .log .s { color: var(--red); display: inline-block; min-width: 130px; padding: 0 10px; }
 </style>
 </head>
@@ -87,6 +96,8 @@
     <label class="fld">BPM<input id="bpm" type="number" min="30" max="300" step="1" value="120"></label>
     <button id="play">▶ Play</button>
     <button id="panic" title="Stop every note">Panic</button>
+    <button id="rec" title="Record everything this page plays (R)">● Rec</button>
+    <button id="save" title="Save the last take as a MIDI file" disabled>Save .mid</button>
     <span class="stat"><i class="led" id="led"></i><span id="status">MIDI off</span></span>
   </div>
 
@@ -108,6 +119,15 @@
   </details>
 
   <div class="mods" id="mods"></div>
+
+  <details class="box" id="takes">
+    <summary>Recordings <span id="takecount"></span></summary>
+    <div class="in">
+      <p><b>● Rec</b> (or the R key) records everything this page sends or plays: your cards, and other pages sending to it. It works with or without a MIDI output, so you can record on your phone and bring the take into Soundtrap later. <b>Save .mid</b> saves the last take. Takes stay in this browser until you delete them.</p>
+      <p>Set the BPM to your Soundtrap project's tempo before you record. If Play is on, the take starts on a bar line, so clocked cards land on Soundtrap's grid. If not, it starts at your first note. Each card gets its own track in the file (and each channel, if a card uses several). In Soundtrap, use File → Import file, or a track's ⋯ menu → Import MIDI file.</p>
+    </div>
+    <ol class="takes" id="takelist"></ol>
+  </details>
 
   <details class="box" id="mon">
     <summary>Monitor <span id="count"></span></summary>
@@ -152,6 +172,7 @@
 
 <script src="core.js"></script>
 <script src="sound.js"></script>
+<script src="recorder.js"></script>
 <!-- your things: one line per module -->
 <script src="modules/test.js"></script>
 <script src="modules/guitar.js"></script>
