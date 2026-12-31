@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kippa</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M2 13 6 5l3 5 2-3 3 6%27 fill=%27none%27 stroke=%27%23e3001b%27 stroke-width=%272.2%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --red: #e3001b; --ink: #111; --mute: #767676; --line: #e4e4e4; --soft: #f6f6f6; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 400 15px/1.45 Roboto, system-ui, sans-serif; color: var(--ink); background: #fff; }
+  main { max-width: 1100px; margin: 0 auto; padding: 36px 22px 90px; }
+  a { color: var(--ink); }
+
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 24px; }
+  header h1 { font-size: 54px; font-weight: 700; letter-spacing: -.035em; line-height: 1; margin: 0; }
+  header h1 span { color: var(--red); }
+  header p { margin: 8px 0 0; color: var(--mute); flex: 1 1 420px; }
+  header nav { display: flex; gap: 14px; font-size: 14px; padding-bottom: 3px; }
+  header nav a { color: var(--mute); text-decoration: none; }
+  header nav a:hover, header nav a:focus-visible { color: var(--red); }
+
+  .bar { position: sticky; top: 0; z-index: 5; background: #fff; display: flex; flex-wrap: wrap; align-items: flex-end;
+         gap: 10px 14px; margin-top: 26px; padding: 12px 0 14px; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--line); }
+  .bar .sp { flex: 1 1 0; }
+  .stat { font-size: 13px; color: var(--mute); padding-bottom: 8px; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat.err { color: var(--red); }
+
+  button, .btn { font: 500 14px Roboto, sans-serif; border: 1.5px solid var(--ink); background: #fff; color: var(--ink);
+           padding: 7px 13px; cursor: pointer; border-radius: 0; display: inline-flex; align-items: center; gap: 6px; height: 35px; white-space: nowrap; }
+  button:hover, .btn:hover { background: var(--ink); color: #fff; }
+  button:active { transform: translateY(1px); }
+  button.go, button.on { background: var(--red); border-color: var(--red); color: #fff; }
+  button.go:hover { background: #b80016; border-color: #b80016; }
+  button:disabled, button:disabled:hover { opacity: .35; cursor: default; background: #fff; color: var(--ink); transform: none; }
+  button.sm { height: 28px; padding: 3px 9px; font-size: 13px; }
+  button:focus-visible, select:focus-visible, input:focus-visible, .btn:focus-within, canvas:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  #play { min-width: 92px; }
+  select, input[type=number], input[type=text] { font: 400 14px Roboto, sans-serif; color: var(--ink); background: #fff;
+           border: 1.5px solid var(--ink); border-radius: 0; padding: 6px 8px; height: 35px; max-width: 100%; }
+  select { max-width: 230px; }
+  input[type=number] { width: 76px; }
+  input[type=range] { accent-color: var(--red); width: 100%; margin: 0; }
+  .fld { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--mute); }
+  .fld.vol { width: 110px; padding-bottom: 8px; }
+  .fld.vol input { height: 19px; }
+
+  .sw { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; user-select: none; }
+  .sw input { appearance: none; -webkit-appearance: none; margin: 0; width: 34px; height: 19px; border: 1.5px solid var(--ink);
+              border-radius: 10px; position: relative; cursor: pointer; flex: none; }
+  .sw input::after { content: ''; position: absolute; top: 2.5px; left: 2.5px; width: 11px; height: 11px; border-radius: 50%;
+                     background: var(--ink); transition: left .15s; }
+  .sw input:checked { background: var(--red); border-color: var(--red); }
+  .sw input:checked::after { left: 17px; background: #fff; }
+  .bar .sw { padding-bottom: 8px; }
+
+  .clip { margin-top: 22px; }
+  .cliprow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+  .cliprow h2 { margin: 0; font-size: 20px; font-weight: 500; padding-bottom: 6px; max-width: 100%; overflow-wrap: anywhere; }
+  .cliprow .info { color: var(--mute); font-size: 13px; padding-bottom: 9px; flex: 1 1 200px; }
+  .tracks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; font-size: 13px; }
+  .tracks .lbl { color: var(--mute); }
+  #rollwrap { margin-top: 14px; border: 1.5px solid var(--ink); overflow-x: auto; overflow-y: hidden; position: relative; }
+  #roll { display: block; touch-action: none; cursor: crosshair; }
+  .hint { color: var(--mute); font-size: 13px; margin: 8px 0 0; }
+  .hint b { color: var(--ink); font-weight: 500; }
+
+  .layers { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 18px; margin: 24px 0 8px; }
+  .layer { border: 1.5px solid var(--ink); padding: 12px 14px 14px; position: relative; transition: opacity .2s; }
+  .layer.sel { outline: 3px solid var(--c); outline-offset: -1px; }
+  .layer.off { opacity: .45; }
+  .layer h3 { margin: 0 0 10px; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; }
+  .layer h3 .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex: none; }
+  .layer h3 select { font-weight: 500; font-size: 15px; height: 32px; }
+  .layer h3 .n { color: var(--mute); font-weight: 400; font-size: 12px; margin-left: auto; white-space: nowrap; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+  .tools select { height: 28px; font-size: 13px; padding: 2px 6px; }
+  .tools .sm.on { background: var(--ink); border-color: var(--ink); }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 10px; }
+  .opts .fld select { height: 30px; font-size: 13px; padding: 3px 6px; max-width: 150px; }
+  .sls { display: grid; gap: 7px; }
+  .grp { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin: 6px 0 -1px; }
+  .sl { display: grid; grid-template-columns: 82px 1fr 44px; align-items: center; gap: 10px; font-size: 13px; }
+  .sl span { cursor: help; }
+  .sl output { text-align: right; font: 500 12px 'Roboto Mono', monospace; }
+  .lineopts { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+  .lineopts select { height: 30px; font-size: 13px; padding: 3px 6px; }
+  .foot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; }
+
+  .add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 22px; }
+  .add .lbl { font-weight: 500; margin-right: 4px; }
+  .dl { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+
+  details.box { border-top: 1px solid var(--line); padding: 14px 0; }
+  details.box > summary { cursor: pointer; font-weight: 500; list-style: none; }
+  details.box > summary::-webkit-details-marker { display: none; }
+  details.box > summary::before { content: '+'; display: inline-block; width: 18px; color: var(--red); font-weight: 700; }
+  details.box[open] > summary::before { content: '–'; }
+  .in { padding: 6px 0 0 18px; max-width: 760px; }
+  .in li { margin: 6px 0; }
+  .in h4 { margin: 18px 0 6px; font-size: 14px; }
+  .in dt { font-weight: 500; margin-top: 10px; }
+  .in dd { margin: 2px 0 0 0; color: #333; }
+
+  .drop::after { content: 'Drop a MIDI file'; position: fixed; inset: 0; display: grid; place-items: center; font: 700 40px Roboto, sans-serif;
+                 color: var(--red); background: rgba(255,255,255,.9); border: 4px dashed var(--red); z-index: 20; pointer-events: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 600px) {
+    main { padding: 22px 14px 70px; }
+    .bar { position: static; }
+    header h1 { font-size: 44px; }
+    .bar { gap: 8px 10px; }
+    .layers { grid-template-columns: 1fr; }
+    .sl { grid-template-columns: 74px 1fr 40px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>kippa<span>.</span></h1>
+    <p>Load a MIDI clip and kippa riffs off its chords and notes. The sliders steer each part from tidy to unhinged. Download the result and drop it into Soundtrap next to your clip.</p>
+    <nav><a href="../">tuna</a><a href="../trapdoor/">trapdoor</a></nav>
+  </header>
+
+  <div class="bar">
+    <label class="btn" title="Open a .mid file (or drop one on the page)">Load MIDI<input id="file" class="sr" type="file" accept=".mid,.midi,.rmi,.kar,audio/midi,audio/x-midi"></label>
+    <button id="demo" title="Load the demo clip">Demo</button>
+    <select id="takes" hidden aria-label="Load a take from trapdoor"></select>
+    <button id="play" class="go" title="Play or stop (space)">▶ Play</button>
+    <label class="sw" title="Go round again at the end"><input type="checkbox" id="loop" checked> loop</label>
+    <label class="sw" title="Hear the clip as well as the new parts"><input type="checkbox" id="hear" checked> hear clip</label>
+    <label class="fld">Sound<select id="sound"></select></label>
+    <label class="fld vol">Volume<input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></label>
+    <span class="sp"></span>
+    <button id="dl" class="go" title="Download every part that's switched on">⤓ Download .mid</button>
+    <span class="stat" id="status" role="status"></span>
+  </div>
+
+  <section class="clip" aria-label="Clip">
+    <div class="cliprow">
+      <h2 id="clipname">—</h2>
+      <span class="info" id="clipinfo"></span>
+      <label class="fld">Key<select id="keyT"></select></label>
+      <label class="fld">Scale<select id="keyM"></select></label>
+      <label class="fld">Chords change<select id="harm">
+        <option value="auto">by ear</option><option value="bar">every bar</option><option value="half">every half bar</option><option value="beat">every beat</option>
+      </select></label>
+      <label class="fld">BPM<input id="bpm" type="number" min="30" max="300" step="1"></label>
+    </div>
+    <div class="tracks" id="tracks"></div>
+    <div id="rollwrap"><canvas id="roll" tabindex="0" aria-label="Piano roll. Click to add points to the selected part's line, drag them, double-click to remove. Click the chord strip to play from there."></canvas></div>
+    <p class="hint" id="rollhint"></p>
+  </section>
+
+  <div class="layers" id="layers"></div>
+  <div class="add" id="add"><span class="lbl">+ Add a part</span></div>
+
+  <div class="dl">
+    <label class="fld">In the file<select id="merge"><option value="0">one track per part</option><option value="1">every part on one track</option></select></label>
+    <label class="sw"><input type="checkbox" id="withclip"> include the original clip</label>
+    <span class="hint" style="margin:0">Only parts that are switched on go in. Solo is just for listening.</span>
+  </div>
+
+  <details class="box">
+    <summary>What the sliders do</summary>
+    <div class="in">
+      <p>kippa works out the key and the chords of your clip (shown along the top of the roll), then builds each part from them. Every slider changes one thing and leaves the rest where it was, so you can nudge a part instead of starting over. <b>New take</b> rolls the dice for that part.</p>
+      <dl>
+        <dt>Jazz</dt><dd>Adds 7ths, then 9ths, then 11ths and 13ths, chosen from the scale that fits each chord. Chromatic approach notes and enclosures lead into the beat, the rhythm leans on the "ands" and anticipates the next bar, and weak notes become ghost notes. Past half way the bass walks, and comping switches to rootless and shell voicings.</dd>
+        <dt>Math rock</dt><dd>Regroups the beat into 3s and 2s (and 5s and 7s further up), accents the start of each group, and favours wide leaps: 4ths, 5ths, 9ths and 10ths. Chords open out into root–5th–9th–10th shapes. Pair it with an odd <b>Repeat every</b> like 7 sixteenths for riffs that slide against the bar.</dd>
+        <dt>Repeat</dt><dd>How often the first cycle comes back as a motif. With <b>Repeats follow the chords</b> on, the motif moves by scale steps to fit each new chord (a sequence). The pattern starts again every four bars. In Echo, Repeat stutters each note on the grid instead.</dd>
+        <dt>Outside</dt><dd>Low: everything comes from the chord and its scale, and the Line keeps to good counterpoint with your tune (contrary motion, no parallel 5ths). Then chromatic passing notes creep in, then tense scales (altered over dominants, Lydian over major chords), then whole beats side-slip a half step out and back, then the bass takes tritone substitutions and notes go anywhere.</dd>
+        <dt>Density, Swing, Length</dt><dd>How many notes, how late the offbeats land (50% straight to 75% shuffle), and how long each note rings.</dd>
+      </dl>
+      <h4>The parts</h4>
+      <dl>
+        <dt>Arp</dt><dd>Chord tones in a pattern (up, down, tapping, pedal…).</dd>
+        <dt>Line</dt><dd>A melody that walks the chords and scale, moving against your clip's top line.</dd>
+        <dt>Bass</dt><dd>Roots, 5ths and octaves; a walking bass once Jazz is past half way.</dd>
+        <dt>Comp</dt><dd>Rhythmic chords with smooth voice leading.</dd>
+        <dt>Pad</dt><dd>Held chords: spread triads, or guide tones (3rds and 7ths) with Jazz.</dd>
+        <dt>Echo</dt><dd>Riffs on your actual notes: in 3rds or 6ths above or below (fitted to each chord), as a canon after a delay, or stuttered.</dd>
+      </dl>
+      <h4>The line on the roll</h4>
+      <p>Each part can have a line drawn over the roll. Click the roll to add points, drag them, double-click (or right-click) to remove one. With a point selected, the arrow keys move it and Delete removes it. The line covers the stretch between its first and last points. <b>Follow</b> makes the part ride the line (an arpeggio climbs and falls with it), <b>Mute above</b> and <b>Mute below</b> drop the notes on one side of it, and <b>Only inside the line</b> silences the part everywhere else.</p>
+    </div>
+  </details>
+
+  <details class="box">
+    <summary>Into Soundtrap</summary>
+    <div class="in">
+      <ol>
+        <li>In Soundtrap, select your MIDI region and export it (or record it in <a href="../trapdoor/">trapdoor</a>, and it shows up under <i>From trapdoor</i> here).</li>
+        <li>Load it here, shape the parts, then <b>Download .mid</b>.</li>
+        <li>In Soundtrap use File → Import file, or a track's ⋯ menu → Import MIDI file, and line it up with the start of your clip. If Soundtrap puts every part on one instrument, download each part on its own with its ⤓ button.</li>
+      </ol>
+      <p>The file keeps your clip's tempo and time signature, so it lines up bar for bar. <b>Sound → trapdoor</b> plays the parts through an open trapdoor tab instead, so you can hear them on a Soundtrap instrument or record them there. A MIDI port plays them straight out.</p>
+    </div>
+  </details>
+</main>
+
+<script src="../trapdoor/trapdoor.js"></script>
+<script src="midi.js"></script>
+<script src="theory.js"></script>
+<script src="gen.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
